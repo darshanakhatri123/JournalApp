@@ -1,0 +1,134 @@
+@page "/calendar"
+@namespace JournalApp.Pages.CalendarView
+@inject DatabaseService DatabaseService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Calendar - Personal Journal</PageTitle>
+
+<div class="calendar-page">
+    <div class="page-header">
+        <h1>📅 Calendar View</h1>
+    </div>
+
+    <div class="calendar-controls">
+        <button @onclick="PreviousMonth">← Previous</button>
+        <h2>@currentDate.ToString("MMMM yyyy")</h2>
+        <button @onclick="NextMonth">Next →</button>
+    </div>
+
+    <div class="calendar-grid">
+        <div class="calendar-header">
+            <div class="day-header">Sun</div>
+            <div class="day-header">Mon</div>
+            <div class="day-header">Tue</div>
+            <div class="day-header">Wed</div>
+            <div class="day-header">Thu</div>
+            <div class="day-header">Fri</div>
+            <div class="day-header">Sat</div>
+        </div>
+        
+        <div class="calendar-body">
+            @foreach (var day in GetCalendarDays())
+            {
+                <div class="calendar-day @GetDayClass(day)" @onclick="() => SelectDay(day)">
+                    <div class=@($"day-number {(day.Date == DateTime.Today ? "today" : "")}")>
+                        @day.Day
+                    </div>
+                    @if (HasEntry(day))
+                    {
+                        <div class="entry-indicator">
+                            <span class="mood-dot" style="background: @GetMoodColor(day)"></span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (selectedEntry != null)
+    {
+        <div class="entry-preview-panel">
+            <div class="panel-header">
+                <h3>@selectedEntry.Title</h3>
+                <button @onclick='() => NavigationManager.NavigateTo($"/editor/{selectedEntry.Id}")'>
+                    Edit
+                </button>
+            </div>
+            <p><strong>Date:</strong> @selectedEntry.EntryDate.ToString("MMMM dd, yyyy")</p>
+            <p><strong>Mood:</strong> @selectedEntry.PrimaryMood</p>
+            <p>@GetPreview(selectedEntry.Content)</p>
+        </div>
+    }
+</div>
+
+@code {
+    private DateTime currentDate = DateTime.Today;
+    private List<Entry> entries = new();
+    private Entry? selectedEntry;
+
+    protected override async Task OnInitializedAsync()
+    {
+        entries = await DatabaseService.GetEntriesAsync();
+    }
+
+    private List<DateTime> GetCalendarDays()
+    {
+        var firstDay = new DateTime(currentDate.Year, currentDate.Month, 1);
+        var lastDay = firstDay.AddMonths(1).AddDays(-1);
+        var startDay = firstDay.AddDays(-(int)firstDay.DayOfWeek);
+        var days = new List<DateTime>();
+
+        for (int i = 0; i < 42; i++)
+        {
+            days.Add(startDay.AddDays(i));
+        }
+
+        return days;
+    }
+
+    private string GetDayClass(DateTime day)
+    {
+        if (day.Month != currentDate.Month) return "other-month";
+        if (day.Date == DateTime.Today) return "today";
+        return "";
+    }
+
+    private bool HasEntry(DateTime day)
+    {
+        return entries.Any(e => e.EntryDate.Date == day.Date);
+    }
+
+    private string GetMoodColor(DateTime day)
+    {
+        var entry = entries.FirstOrDefault(e => e.EntryDate.Date == day.Date);
+        if (entry == null) return "#ccc";
+        
+        var category = MoodData.GetMoodCategory(entry.PrimaryMood);
+        return category switch
+        {
+            MoodCategory.Positive => "#4ade80",
+            MoodCategory.Neutral => "#fbbf24",
+            MoodCategory.Negative => "#f87171",
+            _ => "#ccc"
+        };
+    }
+
+    private void SelectDay(DateTime day)
+    {
+        selectedEntry = entries.FirstOrDefault(e => e.EntryDate.Date == day.Date);
+        StateHasChanged();
+    }
+
+    private void PreviousMonth()
+    {
+        currentDate = currentDate.AddMonths(-1);
+    }
+
+    private void NextMonth()
+    {
+        currentDate = currentDate.AddMonths(1);
+    }
+
+    private string GetPreview(string content) => 
+        content.Length > 200 ? content.Substring(0, 200) + "..." : content;
+}

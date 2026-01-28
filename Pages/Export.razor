@@ -1,0 +1,139 @@
+@page "/export"
+@inject DatabaseService DatabaseService
+@inject ExportService ExportService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Export - Personal Journal</PageTitle>
+
+<div class="export-page">
+    <div class="page-header">
+        <h1>📤 Export Journal</h1>
+        <p>Export your journal entries to various formats</p>
+    </div>
+
+    <div class="export-form">
+        <div class="form-group">
+            <label>Export Format:</label>
+            <select class="form-control" @bind="exportFormat">
+                <option value="html">HTML (Printable)</option>
+                <option value="markdown">Markdown</option>
+                <option value="txt">Plain Text</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Date Range:</label>
+            <div class="date-range-inputs">
+                <input type="date" class="form-control" @bind="startDate" />
+                <span>to</span>
+                <input type="date" class="form-control" @bind="endDate" />
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Preview:</label>
+            <div class="export-preview">
+                <p><strong>Export will include:</strong></p>
+                <ul>
+                    <li>@entryCount entries</li>
+                    <li>Date range: @startDate.ToString("MMM dd, yyyy") - @endDate.ToString("MMM dd, yyyy")</li>
+                    <li>Format: @exportFormat.ToUpper()</li>
+                </ul>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <div class="alert @(isError ? "alert-error" : "alert-success")">
+                @message
+            </div>
+        }
+
+        <div class="export-actions">
+            <button class="btn-secondary" @onclick="LoadPreview">Preview Count</button>
+            <button class="btn-primary" @onclick="ExportEntries" disabled="@isExporting">
+                @(isExporting ? "Exporting..." : "Export Entries")
+            </button>
+        </div>
+    </div>
+
+    <div class="export-info">
+        <h3>📋 Export Information</h3>
+        <div class="info-card">
+            <h4>HTML Format</h4>
+            <p>Creates a beautifully formatted HTML file that can be opened in any web browser and printed to PDF.</p>
+        </div>
+        <div class="info-card">
+            <h4>Markdown Format</h4>
+            <p>Exports entries in Markdown format, perfect for importing into other note-taking applications.</p>
+        </div>
+        <div class="info-card">
+            <h4>Plain Text Format</h4>
+            <p>Simple text file containing all your entries without formatting.</p>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string exportFormat = "html";
+    private DateTime startDate = DateTime.Today.AddMonths(-1);
+    private DateTime endDate = DateTime.Today;
+    private int entryCount = 0;
+    private bool isExporting = false;
+    private string message = string.Empty;
+    private bool isError = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPreview();
+    }
+
+    private async Task LoadPreview()
+    {
+        var entries = await DatabaseService.GetEntriesByDateRangeAsync(startDate, endDate);
+        entryCount = entries.Count;
+    }
+
+    private async Task ExportEntries()
+    {
+        try
+        {
+            isExporting = true;
+            isError = false;
+            message = string.Empty;
+
+            var fileName = ExportService.GetExportFileName(exportFormat, startDate, endDate);
+            var filePath = Path.Combine(FileSystem.AppDataDirectory, fileName);
+
+            switch (exportFormat.ToLower())
+            {
+                case "html":
+                    await ExportService.ExportToHtmlAsync(startDate, endDate, filePath);
+                    break;
+                case "markdown":
+                    await ExportService.ExportToMarkdownAsync(startDate, endDate, filePath);
+                    break;
+                case "txt":
+                    await ExportService.ExportToTextAsync(startDate, endDate, filePath);
+                    break;
+            }
+
+            message = $"Successfully exported {entryCount} entries to {fileName}!";
+            
+            // Try to open the file
+            await Launcher.OpenAsync(new OpenFileRequest
+            {
+                File = new ReadOnlyFile(filePath)
+            });
+        }
+        catch (Exception ex)
+        {
+            isError = true;
+            message = $"Error exporting: {ex.Message}";
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
+}

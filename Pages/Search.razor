@@ -1,0 +1,178 @@
+@page "/search"
+@namespace JournalApp.Pages.SearchView
+@inject DatabaseService DatabaseService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Search - Personal Journal</PageTitle>
+
+<div class="search-page">
+    <div class="page-header">
+        <h1>🔍 Search & Filter</h1>
+    </div>
+
+    <div class="search-section">
+        <input type="text" class="search-box-large" @bind="searchQuery" 
+               @bind:event="oninput" @onkeydown="HandleKeyPress"
+               placeholder="Search in titles and content..." />
+        <button class="btn-primary" @onclick="PerformSearchAsync">Search</button>
+    </div>
+
+    <div class="filters-section">
+        <h3>Filters</h3>
+        
+        <div class="filter-group">
+            <label>Date Range:</label>
+            <input type="date" @bind="filterStartDate" />
+            <span>to</span>
+            <input type="date" @bind="filterEndDate" />
+        </div>
+
+        <div class="filter-group">
+            <label>Moods:</label>
+            <div class="checkbox-group">
+                @foreach (var mood in MoodData.AllMoods.Select(m => m.Name))
+                {
+                    <label class="checkbox-label">
+                        <input type="checkbox" value="@mood" 
+                               @onchange="e => ToggleMood(mood, e)" />
+                        @mood
+                    </label>
+                }
+            </div>
+        </div>
+
+        <div class="filter-group">
+            <label>Tags:</label>
+            <div class="checkbox-group">
+                @foreach (var tag in availableTags)
+                {
+                    <label class="checkbox-label">
+                        <input type="checkbox" value="@tag" 
+                               @onchange="e => ToggleTag(tag, e)" />
+                        @tag
+                    </label>
+                }
+            </div>
+        </div>
+
+        <div class="filter-actions">
+            <button class="btn-secondary" @onclick="ClearFilters">Clear Filters</button>
+            <button class="btn-primary" @onclick="ApplyFilters">Apply Filters</button>
+        </div>
+    </div>
+
+    <div class="results-section">
+        <h3>Results (@filteredEntries.Count found)</h3>
+        
+        @if (filteredEntries.Any())
+        {
+            <div class="entries-list">
+                @foreach (var entry in filteredEntries)
+                {
+                    <div class="entry-result" @onclick='() => NavigationManager.NavigateTo($"/editor/{entry.Id}")'>
+                        <div class="result-header">
+                            <h4>@HighlightText(entry.Title)</h4>
+                            <span class="result-date">@entry.EntryDate.ToString("MMM dd, yyyy")</span>
+                        </div>
+                        <p class="result-preview">@HighlightText(GetPreview(entry.Content))</p>
+                        <div class="result-meta">
+                            <span class="mood-badge">@entry.PrimaryMood</span>
+                            @foreach (var tag in entry.TagList.Take(4))
+                            {
+                                <span class="tag-chip-small">@tag</span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="no-results">
+                <p>No entries found matching your criteria.</p>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private string searchQuery = string.Empty;
+    private DateTime? filterStartDate;
+    private DateTime? filterEndDate;
+    private List<string> selectedMoods = new();
+    private List<string> selectedTags = new();
+    private List<Entry> filteredEntries = new();
+    private List<string> availableTags = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        availableTags = await DatabaseService.GetAllTagsAsync();
+        filteredEntries = await DatabaseService.GetEntriesAsync();
+    }
+
+    private async Task PerformSearchAsync()
+    {
+        await ApplyFilters();
+    }
+
+    private async Task ApplyFilters()
+    {
+        filteredEntries = await DatabaseService.FilterEntriesAsync(
+            filterStartDate,
+            filterEndDate,
+            selectedMoods.Any() ? selectedMoods : null,
+            selectedTags.Any() ? selectedTags : null,
+            string.IsNullOrWhiteSpace(searchQuery) ? null : searchQuery
+        );
+    }
+
+    private void ToggleMood(string mood, ChangeEventArgs e)
+    {
+        if ((bool)e.Value!)
+            selectedMoods.Add(mood);
+        else
+            selectedMoods.Remove(mood);
+    }
+
+    private void ToggleTag(string tag, ChangeEventArgs e)
+    {
+        if ((bool)e.Value!)
+            selectedTags.Add(tag);
+        else
+            selectedTags.Remove(tag);
+    }
+
+    private async Task ClearFilters()
+    {
+        searchQuery = string.Empty;
+        filterStartDate = null;
+        filterEndDate = null;
+        selectedMoods.Clear();
+        selectedTags.Clear();
+        filteredEntries = await DatabaseService.GetEntriesAsync();
+    }
+
+    private async Task HandleKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await PerformSearchAsync();
+        }
+    }
+
+    private string GetPreview(string content) => 
+        content.Length > 200 ? content.Substring(0, 200) + "..." : content;
+
+    private MarkupString HighlightText(string text)
+    {
+        if (string.IsNullOrWhiteSpace(searchQuery)) return (MarkupString)text;
+        
+        var highlighted = System.Text.RegularExpressions.Regex.Replace(
+            text,
+            searchQuery,
+            m => $"<mark>{m.Value}</mark>",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase
+        );
+        return (MarkupString)highlighted;
+    }
+}

@@ -1,0 +1,309 @@
+@page "/editor"
+@page "/editor/{EntryId:int}"
+@inject DatabaseService DatabaseService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+
+<PageTitle>@(IsEditing ? "Edit Entry" : "New Entry") - Personal Journal</PageTitle>
+
+<div class="editor-page">
+    <div class="editor-header">
+        <h1>@(IsEditing ? "Edit Entry" : "Create New Entry")</h1>
+        <div class="editor-actions">
+            <button class="btn-secondary" @onclick="Cancel">Cancel</button>
+            <button class="btn-primary" @onclick="SaveEntry" disabled="@(!IsFormValid())">
+                @(IsEditing ? "Update" : "Save") Entry
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-error">
+            @errorMessage
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success">
+            @successMessage
+        </div>
+    }
+
+    <div class="editor-content">
+        <!-- Entry Date -->
+        <div class="form-group">
+            <label>Entry Date</label>
+            <input type="date" class="form-control" @bind="entry.EntryDate" 
+                   max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            <small class="form-hint">One entry per day is allowed</small>
+        </div>
+
+        <!-- Title -->
+        <div class="form-group">
+            <label>Title *</label>
+            <input type="text" class="form-control" @bind="entry.Title" 
+                   placeholder="Give your entry a title..." />
+        </div>
+
+        <!-- Mood Selection -->
+        <div class="form-group">
+            <label>Primary Mood * <span class="mood-emoji">@GetMoodEmoji(entry.PrimaryMood)</span></label>
+            <select class="form-control mood-select" @bind="entry.PrimaryMood">
+                <option value="">-- Select Primary Mood --</option>
+                <optgroup label="😊 Positive">
+                    @foreach (var mood in MoodData.PositiveMoods)
+                    {
+                        <option value="@mood.Name">@mood.Name</option>
+                    }
+                </optgroup>
+                <optgroup label="😐 Neutral">
+                    @foreach (var mood in MoodData.NeutralMoods)
+                    {
+                        <option value="@mood.Name">@mood.Name</option>
+                    }
+                </optgroup>
+                <optgroup label="😔 Negative">
+                    @foreach (var mood in MoodData.NegativeMoods)
+                    {
+                        <option value="@mood.Name">@mood.Name</option>
+                    }
+                </optgroup>
+            </select>
+        </div>
+
+        <!-- Secondary Moods -->
+        <div class="form-row">
+            <div class="form-group">
+                <label>Secondary Mood 1 (Optional)</label>
+                <select class="form-control" @bind="entry.SecondaryMood1">
+                    <option value="">-- None --</option>
+                    @foreach (var mood in MoodData.AllMoods.Where(m => m.Name != entry.PrimaryMood && m.Name != entry.SecondaryMood2))
+                    {
+                        <option value="@mood.Name">@mood.Name</option>
+                    }
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Secondary Mood 2 (Optional)</label>
+                <select class="form-control" @bind="entry.SecondaryMood2">
+                    <option value="">-- None --</option>
+                    @foreach (var mood in MoodData.AllMoods.Where(m => m.Name != entry.PrimaryMood && m.Name != entry.SecondaryMood1))
+                    {
+                        <option value="@mood.Name">@mood.Name</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        <!-- Category -->
+        <div class="form-group">
+            <label>Category (Optional)</label>
+            <input type="text" class="form-control" @bind="entry.Category" 
+                   placeholder="e.g., Personal, Work, Health..." />
+        </div>
+
+        <!-- Tags -->
+        <div class="form-group">
+            <label>Tags (Optional)</label>
+            <div class="tags-input-wrapper">
+                <input type="text" class="form-control" @bind="tagInput" 
+                       @onkeydown="HandleTagKeyDown"
+                       placeholder="Type and press Enter to add tags..." />
+                <button class="btn-tag-add" @onclick="AddTag">Add Tag</button>
+            </div>
+            
+            <!-- Predefined Tags -->
+            <div class="predefined-tags">
+                <small>Quick Tags:</small>
+                @foreach (var tag in TagsData.AllTags.Take(15))
+                {
+                    <button class="tag-chip" @onclick="() => AddPredefinedTag(tag)">
+                        + @tag
+                    </button>
+                }
+            </div>
+
+            <!-- Selected Tags -->
+            @if (entry.TagList.Any())
+            {
+                <div class="selected-tags">
+                    @foreach (var tag in entry.TagList)
+                    {
+                        <span class="tag-badge">
+                            @tag
+                            <button class="tag-remove" @onclick="() => RemoveTag(tag)">×</button>
+                        </span>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Content Editor -->
+        <div class="form-group">
+            <label>Content *</label>
+            <div class="editor-toolbar">
+                <button type="button" @onclick='() => InsertMarkdown("**", "**")'>Bold</button>
+                <button type="button" @onclick='() => InsertMarkdown("*", "*")'>Italic</button>
+                <button type="button" @onclick='() => InsertMarkdown("## ")'>Heading</button>
+                <button type="button" @onclick='() => InsertMarkdown("- ")'>List</button>
+                <button type="button" @onclick='() => InsertMarkdown("[", "](url)")'>Link</button>
+            </div>
+            <textarea class="form-control content-editor" @bind="entry.Content" 
+                      @ref="contentTextArea"
+                      rows="15" 
+                      placeholder="Write your journal entry here... You can use Markdown formatting."></textarea>
+            <small class="form-hint">@GetWordCount() words</small>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int? EntryId { get; set; }
+
+    private Entry entry = new Entry 
+    { 
+        EntryDate = DateTime.Today,
+        Title = string.Empty,
+        Content = string.Empty,
+        PrimaryMood = string.Empty
+    };
+
+    private string tagInput = string.Empty;
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+    private bool IsEditing => EntryId.HasValue && EntryId.Value > 0;
+    private ElementReference contentTextArea;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (IsEditing && EntryId.HasValue)
+        {
+            var existingEntry = await DatabaseService.GetEntryAsync(EntryId.Value);
+            if (existingEntry != null)
+            {
+                entry = existingEntry;
+            }
+            else
+            {
+                errorMessage = "Entry not found.";
+            }
+        }
+    }
+
+    private bool IsFormValid()
+    {
+        return !string.IsNullOrWhiteSpace(entry.Title) 
+            && !string.IsNullOrWhiteSpace(entry.Content)
+            && !string.IsNullOrWhiteSpace(entry.PrimaryMood);
+    }
+
+    private async Task SaveEntry()
+    {
+        try
+        {
+            errorMessage = string.Empty;
+            successMessage = string.Empty;
+
+            await DatabaseService.SaveEntryAsync(entry);
+            
+            successMessage = IsEditing ? "Entry updated successfully!" : "Entry saved successfully!";
+            
+            await Task.Delay(1000);
+            NavigationManager.NavigateTo("/entries");
+        }
+        catch (InvalidOperationException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error saving entry: {ex.Message}";
+        }
+    }
+
+    private void Cancel()
+    {
+        NavigationManager.NavigateTo("/entries");
+    }
+
+    private void AddTag()
+    {
+        if (!string.IsNullOrWhiteSpace(tagInput))
+        {
+            var tag = tagInput.Trim();
+            if (!entry.TagList.Contains(tag, StringComparer.OrdinalIgnoreCase))
+            {
+                var tags = entry.TagList;
+                tags.Add(tag);
+                entry.TagList = tags;
+                tagInput = string.Empty;
+            }
+        }
+    }
+
+    private void AddPredefinedTag(string tag)
+    {
+        if (!entry.TagList.Contains(tag, StringComparer.OrdinalIgnoreCase))
+        {
+            var tags = entry.TagList;
+            tags.Add(tag);
+            entry.TagList = tags;
+        }
+    }
+
+    private void RemoveTag(string tag)
+    {
+        var tags = entry.TagList;
+        tags.Remove(tag);
+        entry.TagList = tags;
+    }
+
+    private void HandleTagKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            AddTag();
+        }
+    }
+
+    private int GetWordCount()
+    {
+        if (string.IsNullOrWhiteSpace(entry.Content)) return 0;
+        return entry.Content.Split(new[] { ' ', '\n', '\r', '\t' }, 
+            StringSplitOptions.RemoveEmptyEntries).Length;
+    }
+
+    private string GetMoodEmoji(string mood)
+    {
+        return mood switch
+        {
+            "Happy" => "😊",
+            "Excited" => "🤩",
+            "Relaxed" => "😌",
+            "Grateful" => "🙏",
+            "Confident" => "💪",
+            "Calm" => "😐",
+            "Thoughtful" => "🤔",
+            "Curious" => "🧐",
+            "Nostalgic" => "😌",
+            "Bored" => "😑",
+            "Sad" => "😢",
+            "Angry" => "😠",
+            "Stressed" => "😰",
+            "Lonely" => "😔",
+            "Anxious" => "😨",
+            _ => ""
+        };
+    }
+
+    private void InsertMarkdown(string before, string after = "")
+    {
+        // This is a simplified implementation
+        // In a real application, you'd use JavaScript interop to handle cursor position
+        entry.Content += $"{before}text{after}";
+    }
+}

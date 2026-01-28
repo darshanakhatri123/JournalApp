@@ -1,0 +1,104 @@
+@inherits LayoutComponentBase
+@inject DatabaseService DatabaseService
+@inject AuthService AuthService
+@inject NavigationManager NavigationManager
+
+<div class="app-container @ThemeClass">
+    <!-- Sidebar Navigation -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>📔 My Journal</h2>
+        </div>
+        
+        <nav class="sidebar-nav">
+            <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
+                <span class="nav-icon">🏠</span>
+                <span>Home</span>
+            </NavLink>
+            
+            <NavLink class="nav-link" href="/editor">
+                <span class="nav-icon">✍️</span>
+                <span>New Entry</span>
+            </NavLink>
+            
+            <NavLink class="nav-link" href="/entries">
+                <span class="nav-icon">📚</span>
+                <span>All Entries</span>
+            </NavLink>
+            
+            <NavLink class="nav-link" href="/calendar">
+                <span class="nav-icon">📅</span>
+                <span>Calendar</span>
+            </NavLink>
+            
+            <NavLink class="nav-link" href="/analytics">
+                <span class="nav-icon">📊</span>
+                <span>Analytics</span>
+            </NavLink>
+            
+            <NavLink class="nav-link" href="/search">
+                <span class="nav-icon">🔍</span>
+                <span>Search</span>
+            </NavLink>
+            
+            <NavLink class="nav-link" href="/export">
+                <span class="nav-icon">📤</span>
+                <span>Export</span>
+            </NavLink>
+            
+            <NavLink class="nav-link" href="/settings">
+                <span class="nav-icon">⚙️</span>
+                <span>Settings</span>
+            </NavLink>
+        </nav>
+        
+        <!-- Theme Toggle -->
+        <div class="sidebar-footer">
+            <button class="theme-toggle" @onclick="ToggleTheme">
+                @(Theme == "Light" ? "🌙" : "☀️") @Theme Mode
+            </button>
+            
+            @if (user.IsPasswordEnabled)
+            {
+                <button class="logout-btn" @onclick="Logout">
+                    🔒 Lock Journal
+                </button>
+            }
+        </div>
+    </div>
+    
+    <!-- Main Content -->
+    <div class="main-content">
+        <div class="content-wrapper">
+            @Body
+        </div>
+    </div>
+</div>
+
+@code {
+    private string Theme = "Light";
+    private User user = new();
+    
+    private string ThemeClass => Theme == "Dark" ? "theme-dark" : "theme-light";
+    
+    protected override async Task OnInitializedAsync()
+    {
+        user = await DatabaseService.GetUserAsync();
+        Theme = user.Theme ?? "Light";
+    }
+    
+    private async Task ToggleTheme()
+    {
+        Theme = Theme == "Light" ? "Dark" : "Light";
+        user = await DatabaseService.GetUserAsync();
+        user.Theme = Theme;
+        await DatabaseService.UpdateUserAsync(user);
+        StateHasChanged();
+    }
+    
+    private void Logout()
+    {
+        AuthService.Logout();
+        NavigationManager.NavigateTo("/login", forceLoad: true);
+    }
+}

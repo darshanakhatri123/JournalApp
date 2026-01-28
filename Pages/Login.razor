@@ -1,0 +1,163 @@
+@page "/login"
+@namespace JournalApp.Pages.Auth
+@inject DatabaseService DatabaseService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@layout EmptyLayout
+
+<PageTitle>Login - Personal Journal</PageTitle>
+
+<div class="login-container">
+    <div class="login-card">
+        <div class="logo">📔</div>
+        <h1>Personal Journal</h1>
+        
+        @if (!hasPassword)
+        {
+            <div class="setup-section">
+                <p class="welcome-text">Welcome! Set up your journal password:</p>
+                
+                <div class="form-group">
+                    <input type="password" class="form-input" placeholder="Create password" @bind="password" @onkeydown="HandleSetupKeyPress" />
+                </div>
+                
+                <div class="form-group">
+                    <input type="password" class="form-input" placeholder="Confirm password" @bind="confirmPassword" @onkeydown="HandleSetupKeyPress" />
+                </div>
+                
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-error">@errorMessage</div>
+                }
+                
+                <button class="btn-primary" @onclick="SetupPassword">Create Password</button>
+                
+                <div class="divider"><span>or</span></div>
+                
+                <button class="btn-google" @onclick="LoginWithGoogle">
+                    <svg width="18" height="18" viewBox="0 0 18 18">
+                        <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/>
+                        <path fill="#34A853" d="M9.003 18c2.43 0 4.467-.806 5.956-2.18L12.05 13.56c-.806.54-1.836.86-3.047.86-2.344 0-4.328-1.584-5.036-3.711H.96v2.332C2.44 15.983 5.485 18 9.003 18z"/>
+                        <path fill="#FBBC05" d="M3.964 10.71c-.18-.54-.282-1.117-.282-1.71s.102-1.17.282-1.71V4.958H.957C.347 6.173 0 7.548 0 9s.348 2.827.957 4.042l3.007-2.332z"/>
+                        <path fill="#EA4335" d="M9.003 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.464.891 11.428 0 9.003 0 5.485 0 2.44 2.017.96 4.958L3.967 7.29c.708-2.127 2.692-3.71 5.036-3.71z"/>
+                    </svg>
+                    Continue with Google
+                </button>
+                
+                <button class="btn-secondary" @onclick="SkipSetup">Skip (No Password)</button>
+            </div>
+        }
+        else
+        {
+            <div class="login-section">
+                <p class="welcome-text">Enter your password:</p>
+                
+                <div class="form-group">
+                    <input type="password" class="form-input" placeholder="Password" @bind="password" @onkeydown="HandleLoginKeyPress" autofocus />
+                </div>
+                
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-error">@errorMessage</div>
+                }
+                
+                <button class="btn-primary" @onclick="HandleLoginAsync">Login</button>
+                
+                <div class="divider"><span>or</span></div>
+                
+                <button class="btn-google" @onclick="LoginWithGoogle">
+                    <svg width="18" height="18" viewBox="0 0 18 18">
+                        <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/>
+                        <path fill="#34A853" d="M9.003 18c2.43 0 4.467-.806 5.956-2.18L12.05 13.56c-.806.54-1.836.86-3.047.86-2.344 0-4.328-1.584-5.036-3.711H.96v2.332C2.44 15.983 5.485 18 9.003 18z"/>
+                        <path fill="#FBBC05" d="M3.964 10.71c-.18-.54-.282-1.117-.282-1.71s.102-1.17.282-1.71V4.958H.957C.347 6.173 0 7.548 0 9s.348 2.827.957 4.042l3.007-2.332z"/>
+                        <path fill="#EA4335" d="M9.003 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.464.891 11.428 0 9.003 0 5.485 0 2.44 2.017.96 4.958L3.967 7.29c.708-2.127 2.692-3.71 5.036-3.71z"/>
+                    </svg>
+                    Continue with Google
+                </button>
+                
+                <button class="btn-text" @onclick="ForgotPassword">Forgot Password?</button>
+            </div>
+        }
+    </div>
+</div>
+
+<style>
+.login-container{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);padding:20px}
+.login-card{background:white;padding:48px;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,0.3);max-width:420px;width:100%;animation:fadeIn 0.5s ease}
+.logo{font-size:64px;text-align:center;margin-bottom:16px;animation:bounce 1s ease}
+h1{text-align:center;color:#1f2937;margin-bottom:8px;font-size:28px}
+.welcome-text{text-align:center;color:#6b7280;margin-bottom:32px;font-size:16px}
+.form-group{margin-bottom:16px}
+.form-input{width:100%;padding:14px 16px;border:2px solid #e5e7eb;border-radius:10px;font-size:16px;transition:all 0.3s ease;box-sizing:border-box}
+.form-input:focus{outline:none;border-color:#667eea;box-shadow:0 0 0 3px rgba(102,126,234,0.1)}
+.btn-primary{width:100%;padding:14px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;border:none;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer;transition:transform 0.2s ease,box-shadow 0.2s ease;margin-bottom:16px}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 10px 20px rgba(102,126,234,0.3)}
+.btn-primary:active{transform:translateY(0)}
+.btn-google{width:100%;padding:14px;background:white;color:#1f2937;border:2px solid #e5e7eb;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px;transition:all 0.2s ease;margin-bottom:16px}
+.btn-google:hover{border-color:#d1d5db;background:#f9fafb;transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,0.1)}
+.btn-secondary{width:100%;padding:14px;background:#f3f4f6;color:#6b7280;border:none;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer;transition:all 0.2s ease}
+.btn-secondary:hover{background:#e5e7eb}
+.btn-text{width:100%;padding:12px;background:none;color:#667eea;border:none;font-size:14px;font-weight:600;cursor:pointer;transition:color 0.2s ease}
+.btn-text:hover{color:#764ba2}
+.divider{display:flex;align-items:center;margin:24px 0;color:#9ca3af;font-size:14px}
+.divider::before,.divider::after{content:'';flex:1;height:1px;background:#e5e7eb}
+.divider span{padding:0 16px}
+.alert{padding:12px 16px;border-radius:8px;margin-bottom:16px;font-size:14px}
+.alert-error{background:#fef2f2;color:#dc2626;border:1px solid #fecaca}
+@@keyframes fadeIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+@@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+</style>
+
+@code {
+    private string password = "";
+    private string confirmPassword = "";
+    private string errorMessage = "";
+    private bool hasPassword = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await DatabaseService.GetUserAsync();
+        hasPassword = user.IsPasswordEnabled;
+    }
+
+    private async Task SetupPassword()
+    {
+        errorMessage = "";
+        if (string.IsNullOrWhiteSpace(password)) { errorMessage = "Please enter a password"; return; }
+        if (password.Length < 4) { errorMessage = "Password must be at least 4 characters"; return; }
+        if (password != confirmPassword) { errorMessage = "Passwords do not match"; return; }
+        await DatabaseService.SetPasswordAsync(password);
+        NavigationManager.NavigateTo("/");
+    }
+
+    private async Task HandleLoginAsync()
+    {
+        errorMessage = "";
+        if (string.IsNullOrWhiteSpace(password)) { errorMessage = "Please enter your password"; return; }
+        bool isValid = await DatabaseService.VerifyPasswordAsync(password);
+        if (isValid) { await DatabaseService.UpdateLastLoginAsync(); NavigationManager.NavigateTo("/"); }
+        else { errorMessage = "Incorrect password"; password = ""; }
+    }
+
+    private async Task LoginWithGoogle()
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Continue with Google?\n\nNote: This is a demo. In production, this would use real Google OAuth.");
+        if (confirmed) { await DatabaseService.DisablePasswordAsync(); await DatabaseService.UpdateLastLoginAsync(); NavigationManager.NavigateTo("/"); }
+    }
+
+    private async Task SkipSetup()
+    {
+        await DatabaseService.DisablePasswordAsync();
+        await DatabaseService.UpdateLastLoginAsync();
+        NavigationManager.NavigateTo("/");
+    }
+
+    private async Task ForgotPassword()
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Reset your password? This will delete all journal entries.");
+        if (confirmed) { await DatabaseService.ResetUserAsync(); hasPassword = false; password = ""; confirmPassword = ""; errorMessage = ""; StateHasChanged(); }
+    }
+
+    private async Task HandleSetupKeyPress(KeyboardEventArgs e) { if (e.Key == "Enter") await SetupPassword(); }
+    private async Task HandleLoginKeyPress(KeyboardEventArgs e) { if (e.Key == "Enter") await HandleLoginAsync(); }
+}

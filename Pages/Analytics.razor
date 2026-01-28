@@ -1,0 +1,188 @@
+@page "/analytics"
+@inject DatabaseService DatabaseService
+@inject AnalyticsService AnalyticsService
+
+<PageTitle>Analytics - Personal Journal</PageTitle>
+
+<div class="analytics-page">
+    <div class="page-header">
+        <h1>📊 Analytics & Insights</h1>
+    </div>
+
+    <div class="analytics-filters">
+        <label>Date Range:</label>
+        <select @bind="dateRange">
+            <option value="all">All Time</option>
+            <option value="month">This Month</option>
+            <option value="year">This Year</option>
+            <option value="custom">Custom Range</option>
+        </select>
+
+        @if (dateRange == "custom")
+        {
+            <input type="date" @bind="startDate" />
+            <input type="date" @bind="endDate" />
+            <button class="btn-primary" @onclick="LoadAnalytics">Apply</button>
+        }
+    </div>
+
+    <!-- Streak Stats -->
+    <div class="stats-section">
+        <h2>🔥 Writing Streaks</h2>
+        <div class="stats-grid">
+            <div class="stat-card large">
+                <div class="stat-icon">🔥</div>
+                <div class="stat-content">
+                    <h3>@analytics.CurrentStreak</h3>
+                    <p>Current Streak</p>
+                </div>
+            </div>
+            <div class="stat-card large">
+                <div class="stat-icon">⭐</div>
+                <div class="stat-content">
+                    <h3>@analytics.LongestStreak</h3>
+                    <p>Longest Streak</p>
+                </div>
+            </div>
+            <div class="stat-card large">
+                <div class="stat-icon">📅</div>
+                <div class="stat-content">
+                    <h3>@analytics.MissedDays</h3>
+                    <p>Missed Days</p>
+                </div>
+            </div>
+            <div class="stat-card large">
+                <div class="stat-icon">📚</div>
+                <div class="stat-content">
+                    <h3>@analytics.TotalEntries</h3>
+                    <p>Total Entries</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mood Distribution -->
+    <div class="chart-section">
+        <h2>😊 Mood Distribution</h2>
+        <div class="chart-container">
+            @if (analytics.MoodDistribution.Any())
+            {
+                <div class="bar-chart">
+                    @foreach (var mood in analytics.MoodDistribution)
+                    {
+                        <div class="bar-item">
+                            <div class="bar" style="width: @(mood.Value * 5)px; background: @GetMoodColor(mood.Key)"></div>
+                            <span class="bar-label">@mood.Key: @mood.Value (@($"{analytics.MoodPercentage[mood.Key]:F1}%"))</span>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <p>No mood data available.</p>
+            }
+        </div>
+        @if (!string.IsNullOrEmpty(analytics.MostFrequentMood))
+        {
+            <div class="insight-card">
+                <strong>Most Frequent Mood:</strong> @analytics.MostFrequentMood 
+                (@analytics.MostFrequentMoodCount times)
+            </div>
+        }
+    </div>
+
+    <!-- Tag Analytics -->
+    <div class="chart-section">
+        <h2>🏷️ Tag Analytics</h2>
+        @if (analytics.TopTags.Any())
+        {
+            <div class="tags-cloud">
+                @foreach (var tag in analytics.TopTags)
+                {
+                    <span class="tag-cloud-item" style="font-size: @(12 + tag.Percentage)px">
+                        @tag.Tag (@tag.Count)
+                    </span>
+                }
+            </div>
+
+            <h3>Category Breakdown</h3>
+            <div class="bar-chart">
+                @foreach (var category in analytics.CategoryBreakdown.OrderByDescending(c => c.Value))
+                {
+                    <div class="bar-item">
+                        <div class="bar" style="width: @(category.Value * 10)px"></div>
+                        <span class="bar-label">@category.Key: @category.Value (@($"{analytics.CategoryPercentage[category.Key]:F1}%"))</span>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <p>No tag data available.</p>
+        }
+    </div>
+
+    <!-- Writing Stats -->
+    <div class="stats-section">
+        <h2>✍️ Writing Statistics</h2>
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3>@analytics.TotalWordCount</h3>
+                <p>Total Words</p>
+            </div>
+            <div class="stat-card">
+                <h3>@((int)analytics.AverageWordCount)</h3>
+                <p>Average Words/Entry</p>
+            </div>
+            <div class="stat-card">
+                <h3>@(analytics.FirstEntryDate?.ToString("MMM dd, yyyy") ?? "N/A")</h3>
+                <p>First Entry</p>
+            </div>
+            <div class="stat-card">
+                <h3>@(analytics.LastEntryDate?.ToString("MMM dd, yyyy") ?? "N/A")</h3>
+                <p>Latest Entry</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private JournalApp.Models.Analytics analytics = new();
+    private string dateRange = "all";
+    private DateTime startDate = DateTime.Today.AddMonths(-1);
+    private DateTime endDate = DateTime.Today;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAnalytics();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAnalytics();
+    }
+
+    private async Task LoadAnalytics()
+    {
+        analytics = dateRange switch
+        {
+            "month" => await AnalyticsService.CalculateAnalyticsAsync(
+                DateTime.Today.AddMonths(-1), DateTime.Today),
+            "year" => await AnalyticsService.CalculateAnalyticsAsync(
+                DateTime.Today.AddYears(-1), DateTime.Today),
+            "custom" => await AnalyticsService.CalculateAnalyticsAsync(startDate, endDate),
+            _ => await AnalyticsService.CalculateAnalyticsAsync()
+        };
+    }
+
+    private string GetMoodColor(MoodCategory category)
+    {
+        return category switch
+        {
+            MoodCategory.Positive => "#4ade80",
+            MoodCategory.Neutral => "#fbbf24",
+            MoodCategory.Negative => "#f87171",
+            _ => "#ccc"
+        };
+    }
+}

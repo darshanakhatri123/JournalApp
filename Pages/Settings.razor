@@ -1,0 +1,246 @@
+@page "/settings"
+@inject DatabaseService DatabaseService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Settings - Personal Journal</PageTitle>
+
+<div class="settings-page">
+    <div class="page-header">
+        <h1>⚙️ Settings</h1>
+    </div>
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert @(isError ? "alert-error" : "alert-success")">
+            @message
+        </div>
+    }
+
+    <!-- Security Settings -->
+    <div class="settings-section">
+        <h2>🔒 Security & Privacy</h2>
+        
+        <div class="setting-card">
+            <div class="setting-info">
+                <h3>Authentication Method</h3>
+                <p>
+                    @if (user.AuthMethod == "Email")
+                    {
+                        <span>📧 Email: <strong>@user.Email</strong></span>
+                    }
+                    else if (user.AuthMethod == "Phone")
+                    {
+                        <span>📱 Phone: <strong>@user.PhoneNumber</strong></span>
+                    }
+                    else if (user.AuthMethod == "Google")
+                    {
+                        <span>🔵 Google: <strong>@user.Email</strong></span>
+                    }
+                    else if (user.AuthMethod == "Apple")
+                    {
+                        <span>🍎 Apple: <strong>@user.Email</strong></span>
+                    }
+                    else if (user.AuthMethod == "Microsoft")
+                    {
+                        <span>🪟 Microsoft: <strong>@user.Email</strong></span>
+                    }
+                    else
+                    {
+                        <span>🔒 Password Only</span>
+                    }
+                </p>
+            </div>
+        </div>
+        
+        @if (!user.IsPasswordEnabled)
+        {
+            <div class="setting-card">
+                <div class="setting-info">
+                    <h3>Password Protection</h3>
+                    <p>Secure your journal with a password</p>
+                </div>
+                <div class="setting-action">
+                    @if (showPasswordSetup)
+                    {
+                        <div class="password-setup">
+                            <input type="password" class="form-control" @bind="newPassword" 
+                                   placeholder="Enter password" />
+                            <input type="password" class="form-control" @bind="confirmPassword" 
+                                   placeholder="Confirm password" />
+                            <button class="btn-primary" @onclick="SetPassword">Set Password</button>
+                            <button class="btn-secondary" @onclick="() => showPasswordSetup = false">Cancel</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button class="btn-primary" @onclick="() => showPasswordSetup = true">
+                            Enable Password
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="setting-card">
+                <div class="setting-info">
+                    <h3>Password Protection</h3>
+                    <p>Your journal is password protected</p>
+                </div>
+                <div class="setting-action">
+                    <button class="btn-secondary" @onclick="ChangePassword">Change Password</button>
+                    <button class="btn-danger" @onclick="DisablePassword">Disable Password</button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Appearance Settings -->
+    <div class="settings-section">
+        <h2>🎨 Appearance</h2>
+        
+        <div class="setting-card">
+            <div class="setting-info">
+                <h3>Theme</h3>
+                <p>Choose your preferred color scheme</p>
+            </div>
+            <div class="setting-action">
+                <select class="form-control" @bind="user.Theme" @bind:after="SaveTheme">
+                    <option value="Light">Light</option>
+                    <option value="Dark">Dark</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Management -->
+    <div class="settings-section">
+        <h2>💾 Data Management</h2>
+        
+        <div class="setting-card">
+            <div class="setting-info">
+                <h3>Database Location</h3>
+                <p>@FileSystem.AppDataDirectory</p>
+            </div>
+        </div>
+
+        <div class="setting-card">
+            <div class="setting-info">
+                <h3>Total Entries</h3>
+                <p>@totalEntries entries in your journal</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- About -->
+    <div class="settings-section">
+        <h2>ℹ️ About</h2>
+        
+        <div class="setting-card">
+            <div class="setting-info">
+                <h3>Personal Journal</h3>
+                <p>Version 1.0.0</p>
+                <p>A feature-rich journaling application for Windows</p>
+                <p><small>Created as part of Application Development coursework</small></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private User user = new();
+    private string newPassword = string.Empty;
+    private string confirmPassword = string.Empty;
+    private bool showPasswordSetup = false;
+    private string message = string.Empty;
+    private bool isError = false;
+    private int totalEntries = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        user = await DatabaseService.GetUserAsync();
+        var entries = await DatabaseService.GetEntriesAsync();
+        totalEntries = entries.Count;
+    }
+
+    private async Task SetPassword()
+    {
+        try
+        {
+            isError = false;
+            message = string.Empty;
+
+            if (string.IsNullOrWhiteSpace(newPassword))
+            {
+                isError = true;
+                message = "Password cannot be empty.";
+                return;
+            }
+
+            if (newPassword != confirmPassword)
+            {
+                isError = true;
+                message = "Passwords do not match.";
+                return;
+            }
+
+            if (newPassword.Length < 4)
+            {
+                isError = true;
+                message = "Password must be at least 4 characters long.";
+                return;
+            }
+
+            await DatabaseService.SetPasswordAsync(newPassword);
+            user = await DatabaseService.GetUserAsync();
+            
+            message = "Password set successfully!";
+            showPasswordSetup = false;
+            newPassword = string.Empty;
+            confirmPassword = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            isError = true;
+            message = $"Error setting password: {ex.Message}";
+        }
+    }
+
+    private async Task DisablePassword()
+    {
+        try
+        {
+            await DatabaseService.DisablePasswordAsync();
+            user = await DatabaseService.GetUserAsync();
+            message = "Password protection disabled.";
+            isError = false;
+        }
+        catch (Exception ex)
+        {
+            isError = true;
+            message = $"Error disabling password: {ex.Message}";
+        }
+    }
+
+    private void ChangePassword()
+    {
+        showPasswordSetup = true;
+        newPassword = string.Empty;
+        confirmPassword = string.Empty;
+    }
+
+    private async Task SaveTheme()
+    {
+        try
+        {
+            await DatabaseService.UpdateUserAsync(user);
+            message = "Theme updated successfully!";
+            isError = false;
+        }
+        catch (Exception ex)
+        {
+            isError = true;
+            message = $"Error updating theme: {ex.Message}";
+        }
+    }
+}

@@ -1,0 +1,157 @@
+@page "/entries"
+@inject DatabaseService DatabaseService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+
+<PageTitle>All Entries - Personal Journal</PageTitle>
+
+<div class="entries-page">
+    <div class="page-header">
+        <h1>📚 All Entries</h1>
+        <button class="btn-primary" @onclick="CreateNew">
+            + New Entry
+        </button>
+    </div>
+
+    <div class="entries-filters">
+        <input type="text" class="search-box" @bind="searchTerm" @bind:event="oninput" 
+               placeholder="Search entries..." />
+        <select class="filter-select" @bind="sortOrder">
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+            <option value="title">Title A-Z</option>
+        </select>
+    </div>
+
+    @if (filteredEntries.Any())
+    {
+        <div class="entries-grid">
+            @foreach (var entry in GetPagedEntries())
+            {
+                <div class="entry-card" @onclick="() => EditEntry(entry.Id)">
+                    <div class="entry-card-header">
+                        <h3>@entry.Title</h3>
+                        <span class="entry-date">@entry.EntryDate.ToString("MMM dd, yyyy")</span>
+                    </div>
+                    <p class="entry-preview">@GetPreview(entry.Content)</p>
+                    <div class="entry-meta">
+                        <span class="mood-badge">@entry.PrimaryMood</span>
+                        @foreach (var tag in entry.TagList.Take(3))
+                        {
+                            <span class="tag-chip-small">@tag</span>
+                        }
+                    </div>
+                    <div class="entry-stats">
+                        <span>@entry.WordCount words</span>
+                        <button class="btn-icon" @onclick:stopPropagation="true" 
+                                @onclick="() => DeleteEntry(entry)">🗑️</button>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- Pagination -->
+        @if (TotalPages > 1)
+        {
+            <div class="pagination">
+                <button @onclick="PreviousPage" disabled="@(currentPage == 1)">Previous</button>
+                <span>Page @currentPage of @TotalPages</span>
+                <button @onclick="NextPage" disabled="@(currentPage == TotalPages)">Next</button>
+            </div>
+        }
+    }
+    else
+    {
+        <div class="no-entries">
+            <p>No entries found.</p>
+            <button class="btn-primary" @onclick="CreateNew">Create Your First Entry</button>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Entry> allEntries = new();
+    private List<Entry> filteredEntries = new();
+    private string searchTerm = string.Empty;
+    private string sortOrder = "newest";
+    private int currentPage = 1;
+    private int itemsPerPage = 12;
+
+    private int TotalPages => (int)Math.Ceiling(filteredEntries.Count / (double)itemsPerPage);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEntries();
+    }
+
+    private async Task LoadEntries()
+    {
+        allEntries = await DatabaseService.GetEntriesAsync();
+        ApplyFilters();
+    }
+
+    private void ApplyFilters()
+    {
+        filteredEntries = allEntries;
+
+        if (!string.IsNullOrWhiteSpace(searchTerm))
+        {
+            filteredEntries = filteredEntries.Where(e =>
+                e.Title.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                e.Content.Contains(searchTerm, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        filteredEntries = sortOrder switch
+        {
+            "oldest" => filteredEntries.OrderBy(e => e.EntryDate).ToList(),
+            "title" => filteredEntries.OrderBy(e => e.Title).ToList(),
+            _ => filteredEntries.OrderByDescending(e => e.EntryDate).ToList()
+        };
+
+        currentPage = 1;
+    }
+
+    private List<Entry> GetPagedEntries()
+    {
+        return filteredEntries
+            .Skip((currentPage - 1) * itemsPerPage)
+            .Take(itemsPerPage)
+            .ToList();
+    }
+
+    private void NextPage()
+    {
+        if (currentPage < TotalPages) currentPage++;
+    }
+
+    private void PreviousPage()
+    {
+        if (currentPage > 1) currentPage--;
+    }
+
+    private string GetPreview(string content, int maxLength = 100)
+    {
+        if (string.IsNullOrEmpty(content)) return "No content...";
+        return content.Length <= maxLength ? content : content.Substring(0, maxLength) + "...";
+    }
+
+    private void CreateNew()
+    {
+        NavigationManager.NavigateTo("/editor");
+    }
+
+    private void EditEntry(int id)
+    {
+        NavigationManager.NavigateTo($"/editor/{id}");
+    }
+
+    private async Task DeleteEntry(Entry entry)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", $"Delete '{entry.Title}'?"))
+        {
+            await DatabaseService.DeleteEntryAsync(entry);
+            await LoadEntries();
+        }
+    }
+}

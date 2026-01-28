@@ -1,0 +1,148 @@
+@page "/"
+@inject DatabaseService DatabaseService
+@inject AnalyticsService AnalyticsService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Home - Personal Journal</PageTitle>
+
+<div class="home-page">
+    <div class="welcome-section">
+        <h1>Welcome to Your Personal Journal</h1>
+        <p class="subtitle">@GetGreeting()</p>
+        <p class="date">@DateTime.Now.ToString("dddd, MMMM dd, yyyy")</p>
+    </div>
+
+    @if (todayEntry != null)
+    {
+        <div class="today-entry-card">
+            <div class="card-header">
+                <h2>✅ Today's Entry</h2>
+                <button class="btn-secondary" @onclick="() => NavigateToEdit(todayEntry.Id)">
+                    Edit Entry
+                </button>
+            </div>
+            <div class="entry-preview">
+                <h3>@todayEntry.Title</h3>
+                <p class="mood-display">
+                    Mood: <span class="mood-badge">@todayEntry.PrimaryMood</span>
+                </p>
+                <p class="content-preview">@GetPreview(todayEntry.Content)</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="quick-start-card">
+            <h2>📝 Create Today's Entry</h2>
+            <p>You haven't written in your journal today. Start now!</p>
+            <button class="btn-primary" @onclick="CreateTodayEntry">
+                Start Writing
+            </button>
+        </div>
+    }
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon">🔥</div>
+            <div class="stat-content">
+                <h3>@analytics.CurrentStreak</h3>
+                <p>Current Streak</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">⭐</div>
+            <div class="stat-content">
+                <h3>@analytics.LongestStreak</h3>
+                <p>Longest Streak</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">📚</div>
+            <div class="stat-content">
+                <h3>@analytics.TotalEntries</h3>
+                <p>Total Entries</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">✍️</div>
+            <div class="stat-content">
+                <h3>@((int)analytics.AverageWordCount)</h3>
+                <p>Avg Words</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="recent-entries-section">
+        <h2>Recent Entries</h2>
+        @if (recentEntries.Any())
+        {
+            <div class="entries-list">
+                @foreach (var entry in recentEntries)
+                {
+                    <div class="entry-card" @onclick="() => NavigateToEdit(entry.Id)">
+                        <div class="entry-card-header">
+                            <h3>@entry.Title</h3>
+                            <span class="entry-date">@entry.EntryDate.ToString("MMM dd")</span>
+                        </div>
+                        <p class="entry-preview">@GetPreview(entry.Content)</p>
+                        <div class="entry-meta">
+                            <span class="mood-badge-small">@entry.PrimaryMood</span>
+                            <span class="word-count">@entry.WordCount words</span>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="no-entries">No entries yet. Start writing today!</p>
+        }
+    </div>
+</div>
+
+@code {
+    private Entry? todayEntry;
+    private List<Entry> recentEntries = new();
+    private JournalApp.Models.Analytics analytics = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        todayEntry = await DatabaseService.GetEntryByDateAsync(DateTime.Today);
+        var allEntries = await DatabaseService.GetEntriesAsync();
+        recentEntries = allEntries.Take(5).ToList();
+        analytics = await AnalyticsService.CalculateAnalyticsAsync();
+    }
+
+    private string GetGreeting()
+    {
+        var hour = DateTime.Now.Hour;
+        if (hour < 12) return "Good morning! ☀️";
+        if (hour < 17) return "Good afternoon! 🌤️";
+        return "Good evening! 🌙";
+    }
+
+    private string GetPreview(string content, int maxLength = 150)
+    {
+        if (string.IsNullOrEmpty(content)) return "No content yet...";
+        if (content.Length <= maxLength) return content;
+        return content.Substring(0, maxLength) + "...";
+    }
+
+    private void CreateTodayEntry()
+    {
+        NavigationManager.NavigateTo("/editor");
+    }
+
+    private void NavigateToEdit(int entryId)
+    {
+        NavigationManager.NavigateTo($"/editor/{entryId}");
+    }
+}
